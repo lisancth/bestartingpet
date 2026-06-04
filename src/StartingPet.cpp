@@ -58,22 +58,32 @@ std::string StartingPet::RandName()
 
 void StartingPet::CreateRandomPet(Player* player, bool petName)
 {
-    uint32 entry;
+    uint32 entry = 0;
     std::string newName;
-    entry = _pets[urand(0, 204)];
+
+    // 循环重试:某些种族(如地精)随机到的宠物在本服务器family=0(不可驯服),
+    // 直接返回会导致没宠物。改成重新随机,最多试20次,保证拿到可驯服的宠物。
+    CreatureTemplate const* creatureTemplate = nullptr;
+    for (uint8 tries = 0; tries < 20; ++tries)
+    {
+        entry = _pets[urand(0, 204)];
+        creatureTemplate = sObjectMgr->GetCreatureTemplate(entry);
+        if (creatureTemplate && creatureTemplate->family)
+            break;  // 选到可驯服的,跳出
+        creatureTemplate = nullptr;
+    }
+
+    // 试了20次还没选到可驯服的(极少见),放弃
+    if (!creatureTemplate)
+    {
+        LOG_ERROR("module", "StartingPet::CreateRandomPet - 20次都选到不可驯服的宠物,放弃");
+        return;
+    }
 
     // Generate new name for pet
     if (petName)
     {
         newName = RandName();
-    }
-
-    // Prevent crashed due to bad configuration
-    CreatureTemplate const* creatureTemplate = sObjectMgr->GetCreatureTemplate(entry);
-    if (!creatureTemplate->family)
-    {
-        LOG_ERROR("module", "StartingPet::CreateRandomPet - Tried to create nonTamablePet {}", creatureTemplate->Entry);
-        return;
     }
 
     if (player->IsExistPet())
